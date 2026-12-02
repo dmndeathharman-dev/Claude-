@@ -1,0 +1,173 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Claude AI Chat</title>
+<style>
+* { box-sizing:border-box; }
+body {
+  margin:0; font-family:Arial,sans-serif;
+  background:#171717; color:white;
+}
+header {
+  padding:18px; background:#242424;
+  text-align:center; font-size:22px;
+}
+.container {
+  max-width:850px; margin:auto; padding:20px;
+}
+input, textarea, button {
+  width:100%; padding:13px; margin:7px 0;
+  border-radius:8px; border:1px solid #555;
+  background:#292929; color:white;
+}
+button {
+  background:#d97757; border:none;
+  cursor:pointer; font-weight:bold;
+}
+#chat {
+  height:380px; overflow-y:auto;
+  background:#222; padding:15px;
+  border-radius:10px; margin:15px 0;
+}
+.message {
+  padding:12px; margin:10px 0;
+  border-radius:8px; white-space:pre-wrap;
+  line-height:1.5;
+}
+.user { background:#343434; }
+.ai { background:#49362d; }
+.small { color:#aaa; font-size:13px; }
+</style>
+</head>
+<body>
+
+<header>Claude AI — Personal Chat</header>
+
+<div class="container">
+
+<h3>API Configuration</h3>
+
+<input type="password" id="apiKey"
+placeholder="Enter your Anthropic API key">
+
+<select id="model">
+  <option value="claude-sonnet-4-5">
+    Claude Sonnet 4.5
+  </option>
+</select>
+
+<p class="small">
+Never publish your API key in a public GitHub repository.
+</p>
+
+<h3>Token Usage</h3>
+<div id="usage">0 / 2,000,000 tokens</div>
+<progress id="progress" value="0" max="2000000"
+style="width:100%;height:18px"></progress>
+
+<div id="chat"></div>
+
+<textarea id="prompt" rows="3"
+placeholder="Ask Claude anything..."></textarea>
+
+<button onclick="sendMessage()">Send Message</button>
+
+<p class="small" id="status">Ready</p>
+
+</div>
+
+<script>
+let totalTokens = 0;
+const TARGET = 2000000;
+
+function updateUsage() {
+  document.getElementById("usage").textContent =
+    totalTokens.toLocaleString() +
+    " / 2,000,000 tokens";
+
+  document.getElementById("progress").value =
+    Math.min(totalTokens, TARGET);
+}
+
+function addMessage(role, text) {
+  const div = document.createElement("div");
+  div.className = "message " + role;
+  div.textContent = text;
+  document.getElementById("chat").appendChild(div);
+  document.getElementById("chat").scrollTop =
+    document.getElementById("chat").scrollHeight;
+}
+
+async function sendMessage() {
+  const key = document.getElementById("apiKey").value.trim();
+  const prompt = document.getElementById("prompt").value.trim();
+  const model = document.getElementById("model").value;
+  const status = document.getElementById("status");
+
+  if (!key || !prompt) {
+    status.textContent = "Enter API key and message.";
+    return;
+  }
+
+  addMessage("user", prompt);
+  document.getElementById("prompt").value = "";
+  status.textContent = "Claude is thinking...";
+
+  try {
+    const response = await fetch(
+      "https://api.anthropic.com/v1/messages",
+      {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          "x-api-key": key,
+          "anthropic-version": "2023-06-01",
+          "anthropic-dangerous-direct-browser-access": "true"
+        },
+        body: JSON.stringify({
+          model: model,
+          max_tokens: 2048,
+          messages: [
+            { role: "user", content: prompt }
+          ]
+        })
+      }
+    );
+
+    const data = await response.json();
+
+    if (!response.ok) {
+      throw new Error(data.error?.message || "API request failed");
+    }
+
+    const answer = (data.content || [])
+      .filter(item => item.type === "text")
+      .map(item => item.text)
+      .join("\n");
+
+    addMessage("ai", answer);
+
+    const inputTokens = data.usage?.input_tokens || 0;
+    const outputTokens = data.usage?.output_tokens || 0;
+
+    totalTokens += inputTokens + outputTokens;
+    updateUsage();
+
+    status.textContent =
+      "Input: " + inputTokens +
+      " | Output: " + outputTokens;
+
+  } catch (error) {
+    addMessage("ai", "Error: " + error.message);
+    status.textContent = "Request failed.";
+  }
+}
+
+updateUsage();
+</script>
+
+</body>
+</html>
